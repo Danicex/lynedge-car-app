@@ -56,6 +56,8 @@ logger = logging.getLogger("uvicorn.error")
 # ---------------- config ----------------
 DB_PATH = os.getenv("DB_PATH", "inspections.db")
 DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{DB_PATH}"
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
 
 TOKEN_TTL = timedelta(hours=1)
 OTP_TTL = timedelta(minutes=10)
@@ -121,7 +123,6 @@ class CarFormData(SQLModel, table=True):
     territory_name: str
     inspection_date: str
     field_supervisor_name: str
-    supervisor_signature: str = Field(sa_column=Column(Text, nullable=False))
     vehicle_user_driver: str
     vehicle_registration_no: str
     vehicle_make_model: str
@@ -161,7 +162,15 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Vehicle Inspection API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+# Swagger docs are off unless ENABLE_DOCS=1 is set in .env (protect /docs with a password in nginx)
+_docs_on = os.getenv("ENABLE_DOCS") == "1"
+app = FastAPI(
+    title="Vehicle Inspection API",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_on else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _docs_on else None,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -199,7 +208,6 @@ class InspectionCreate(SQLModel):
     territory_name: str = Field(min_length=1, max_length=200)
     inspection_date: IsoDate
     field_supervisor_name: str = Field(min_length=1, max_length=200)
-    supervisor_signature: str = Field(max_length=700_000)
     vehicle_user_driver: str = Field(min_length=1, max_length=200)
     vehicle_registration_no: str = Field(min_length=1, max_length=50)
     vehicle_make_model: str = Field(min_length=1, max_length=200)
@@ -216,7 +224,7 @@ class InspectionCreate(SQLModel):
     submitted_at: Optional[str] = Field(default=None, max_length=40)
     video_url: Optional[str] = Field(default=None, max_length=500)
 
-    @field_validator("supervisor_signature", "driver_acknowledgement_signature", "supervisor_final_signature")
+    @field_validator("driver_acknowledgement_signature", "supervisor_final_signature")
     @classmethod
     def must_be_png(cls, v: str) -> str:
         if not v.startswith(PNG_PREFIX) or len(v) <= len(PNG_PREFIX):
