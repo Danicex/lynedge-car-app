@@ -5,3 +5,5 @@ fastapi
 uvicorn
 python-dotenv
 python-multipart
+resend
+psycopg

@@ -17,9 +17,11 @@
   .btn.pri { background: var(--navy); color: #fff; }
   .btn:disabled { opacity: .6; cursor: wait; }
   .btn.sm { padding: 5px 10px; font-size: 13px; }
+  .btn.link { border: 0; background: none; padding: 6px 0; font-weight: 500; text-decoration: underline; }
   input[type=text], input[type=email], input[type=password], input[type=date] {
     width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfe;
   }
+  input.code { text-align: center; font-size: 24px; letter-spacing: 8px; font-weight: 600; }
   input:focus { outline: 2px solid var(--navy); background: #fff; }
   label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 
@@ -28,17 +30,17 @@
   .brand b { display: block; font-size: 20px; color: var(--navy); letter-spacing: .5px; line-height: 1; }
   .brand small { color: var(--navy); font-size: 10px; font-weight: 600; }
 
-  /* login */
   #loginView { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 14px rgba(0,0,0,.08); padding: 26px; width: 100%; max-width: 380px; }
   .card h1 { font-size: 18px; color: var(--navy); margin: 18px 0 14px; }
+  .card p.hint { color: var(--muted); margin: -6px 0 14px; font-size: 13px; }
   .card .field { margin-bottom: 12px; }
   .err { background: #fdecea; color: #8a1f11; padding: 9px 11px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
   .ok { background: #e6f4ec; color: #14573a; padding: 9px 11px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
 
-  /* app */
   .topbar { background: #fff; border-bottom: 2px solid var(--navy); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .who { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .adminid { background: var(--head); color: var(--navy); font-weight: 600; padding: 3px 8px; border-radius: 10px; font-size: 12px; }
   main { max-width: 1400px; margin: 0 auto; padding: 18px 20px 40px; }
   .filters { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
   .filters .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -58,7 +60,6 @@
   .pill.z { background: #eef0f4; color: var(--muted); }
   .empty { padding: 30px; text-align: center; color: var(--muted); }
 
-  /* modal / report */
   .modal { position: fixed; inset: 0; background: rgba(20,28,50,.55); overflow-y: auto; padding: 20px; z-index: 10; }
   .modal-box { background: #fff; max-width: 860px; margin: 0 auto; border-radius: 10px; padding: 22px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
@@ -98,23 +99,36 @@
 </head>
 <body>
 
-<!-- ============ LOGIN ============ -->
+<!-- ============ LOGIN (2 steps) ============ -->
 <div id="loginView" hidden>
-  <form class="card" id="loginForm" novalidate>
+  <div class="card">
     <div class="brand"><div class="mark">edge</div><div><b>LYN - EDGE</b><small>PHARMACEUTICALS LTD.</small></div></div>
     <h1>Admin sign in</h1>
     <div id="loginMsg" hidden></div>
-    <div class="field"><label class="f" for="email">Email</label><input type="email" id="email" autocomplete="username" required></div>
-    <div class="field"><label class="f" for="password">Password</label><input type="password" id="password" autocomplete="current-password" required></div>
-    <button class="btn pri" id="loginBtn" type="submit" style="width:100%">Sign in</button>
-  </form>
+
+    <!-- step 1: password -->
+    <form id="loginForm" novalidate>
+      <div class="field"><label class="f" for="email">Email</label><input type="email" id="email" autocomplete="username" required></div>
+      <div class="field"><label class="f" for="password">Password</label><input type="password" id="password" autocomplete="current-password" required></div>
+      <button class="btn pri" id="loginBtn" type="submit" style="width:100%">Continue</button>
+    </form>
+
+    <!-- step 2: emailed code -->
+    <form id="codeForm" novalidate hidden>
+      <p class="hint" id="codeHint">Enter the 6-digit code we emailed you.</p>
+      <div class="field"><label class="f" for="code">Verification code</label>
+        <input type="text" class="code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" required></div>
+      <button class="btn pri" id="codeBtn" type="submit" style="width:100%">Verify and sign in</button>
+      <div style="margin-top:10px"><button class="btn link" id="backBtn" type="button">Back / send a new code</button></div>
+    </form>
+  </div>
 </div>
 
 <!-- ============ APP ============ -->
 <div id="appView" hidden>
   <header class="topbar noprint">
     <div class="brand"><div class="mark">edge</div><div><b>LYN - EDGE</b><small>VEHICLE INSPECTIONS</small></div></div>
-    <div class="who"><span id="whoEmail"></span><button class="btn sm" id="logoutBtn" type="button">Log out</button></div>
+    <div class="who"><span class="adminid" id="whoId" title="The inspection form must send this admin_id"></span><span id="whoEmail"></span><button class="btn sm" id="logoutBtn" type="button">Log out</button></div>
   </header>
 
   <main>
@@ -140,7 +154,7 @@
             <tr>
               <th>#</th><th>Date</th><th>Territory</th><th>Supervisor</th><th>Driver</th>
               <th>Reg. No.</th><th>Make / Model</th><th class="num">Odometer (km)</th>
-              <th class="num">Good</th><th class="num">Attention</th><th class="num">Video Link</th><th class="col-action noprint"></th>
+              <th class="num">Good</th><th class="num">Attention</th><th>Video</th><th class="col-action noprint"></th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -166,9 +180,9 @@
 
 <script>
 /* ================= CONFIG ================= */
-// const API_BASE = "http://127.0.0.1:8000"; // <-- your API address
-const API_BASE = "https://lynedge-car-record.onrender.com"; // <-- your API address
-const PAGE_SIZE = 200; // API maximum per request
+// "" = same origin (admin.html is served by the same nginx that proxies /api). Otherwise e.g. "http://203.0.113.10".
+const API_BASE = "";
+const PAGE_SIZE = 200;
 
 const FILTERS = [
   { key: "territory_name",        label: "Territory name",        type: "text" },
@@ -187,13 +201,16 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
   del(k) { try { localStorage.removeItem(k); } catch (_) {} },
 };
-const K = { token: "lyn_admin_token", exp: "lyn_admin_token_exp", email: "lyn_admin_email" };
+const K = { token: "lyn_admin_token", exp: "lyn_admin_token_exp", email: "lyn_admin_email", id: "lyn_admin_id" };
+// only http(s) links are allowed into href, so a bad video_url can never be a javascript: link
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
 
 function show(el, msg, cls) { el.className = cls; el.textContent = msg; el.hidden = false; }
 function hide(el) { el.hidden = true; el.textContent = ""; }
 
 let records = [];
 let expiryTimer = null;
+let pendingEmail = "";
 
 /* ================= SESSION ================= */
 function tokenValid() {
@@ -207,21 +224,29 @@ function scheduleExpiry() {
   if (ms > 0) expiryTimer = setTimeout(() => logout("Your session expired. Please sign in again."), Math.min(ms, 2147483647));
 }
 
+function setStep(step) {
+  $("loginForm").hidden = step !== "creds";
+  $("codeForm").hidden = step !== "code";
+  if (step === "code") { $("code").value = ""; $("code").focus(); }
+}
+
 function showLogin(message) {
   $("appView").hidden = true; $("modal").hidden = true; $("loginView").hidden = false;
+  setStep("creds"); pendingEmail = "";
   if (message) show($("loginMsg"), message, "err"); else hide($("loginMsg"));
 }
 
 function showApp() {
   $("loginView").hidden = true; $("appView").hidden = false;
   $("whoEmail").textContent = store.get(K.email) || "";
+  $("whoId").textContent = "Admin ID: " + (store.get(K.id) || "?");
   scheduleExpiry();
   loadAll();
 }
 
 function logout(message) {
   clearTimeout(expiryTimer);
-  store.del(K.token); store.del(K.exp); store.del(K.email);
+  store.del(K.token); store.del(K.exp); store.del(K.email); store.del(K.id);
   records = [];
   showLogin(message);
 }
@@ -236,32 +261,68 @@ async function api(path, options = {}) {
   return res;
 }
 
+async function postJson(path, body) {
+  const res = await fetch(API_BASE + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
 /* ================= LOGIN ================= */
+// step 1: email + password -> API emails a code
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
   const email = $("email").value.trim(), password = $("password").value;
   if (!email || !password) { show($("loginMsg"), "Enter your email and password.", "err"); return; }
-  $("loginBtn").disabled = true; $("loginBtn").textContent = "Signing in...";
+  $("loginBtn").disabled = true; $("loginBtn").textContent = "Checking...";
   try {
-    const res = await fetch(API_BASE + "/api/auth/login", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => ({}));
+    const { res, data } = await postJson("/api/auth/login", { email, password });
     if (!res.ok) {
       const msg = res.status === 429 ? "Too many failed attempts. Try again in a few minutes."
-        : res.status === 401 ? "Invalid email or password." : (data.detail || "Login failed (" + res.status + ").");
+        : res.status === 401 ? "Invalid email or password." : (data.message || "Login failed (" + res.status + ").");
       show($("loginMsg"), typeof msg === "string" ? msg : "Login failed.", "err");
       return;
     }
-    store.set(K.token, data.token); store.set(K.exp, data.expires_at); store.set(K.email, data.admin ? data.admin.email : email);
+    pendingEmail = email;
     $("password").value = "";
+    $("codeHint").textContent = "Enter the 6-digit code we emailed to " + email + ". It expires in 10 minutes.";
+    show($("loginMsg"), "Verification code sent. Check your inbox (and spam).", "ok");
+    setStep("code");
+  } catch (_) {
+    show($("loginMsg"), "Cannot reach the server. Check the API address and your connection.", "err");
+  } finally {
+    $("loginBtn").disabled = false; $("loginBtn").textContent = "Continue";
+  }
+});
+
+// step 2: emailed code -> token
+$("codeForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const code = $("code").value.trim();
+  if (!/^\d{6}$/.test(code)) { show($("loginMsg"), "Enter the 6-digit code.", "err"); return; }
+  $("codeBtn").disabled = true; $("codeBtn").textContent = "Verifying...";
+  try {
+    const { res, data } = await postJson("/api/auth/verify", { email: pendingEmail, code });
+    if (!res.ok) {
+      const msg = res.status === 429 ? "Too many failed attempts. Try again in a few minutes."
+        : (data.message || "Verification failed (" + res.status + ").");
+      show($("loginMsg"), typeof msg === "string" ? msg : "Verification failed.", "err");
+      return;
+    }
+    store.set(K.token, data.token); store.set(K.exp, data.expires_at);
+    store.set(K.email, data.admin ? data.admin.email : pendingEmail);
+    store.set(K.id, data.admin ? data.admin.id : "");
+    hide($("loginMsg"));
     showApp();
   } catch (_) {
     show($("loginMsg"), "Cannot reach the server. Check the API address and your connection.", "err");
   } finally {
-    $("loginBtn").disabled = false; $("loginBtn").textContent = "Sign in";
+    $("codeBtn").disabled = false; $("codeBtn").textContent = "Verify and sign in";
   }
 });
+
+$("backBtn").addEventListener("click", () => { hide($("loginMsg")); setStep("creds"); });
 
 $("logoutBtn").addEventListener("click", async () => {
   try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
@@ -335,9 +396,9 @@ function render() {
       <td class="num">${esc(Number(r.odometer_km).toLocaleString())}</td>
       <td class="num"><span class="pill g">${esc(r.good_count)}</span></td>
       <td class="num"><span class="pill ${r.needs_attention_count > 0 ? "n" : "z"}">${esc(r.needs_attention_count)}</span></td>
-      <td>${r.video_url
-  ? `<a href="${esc(r.video_url)}" target="_blank" rel="noopener noreferrer">video link</a>`
-  : "-"}</td>
+      <td>${safeUrl(r.video_url)
+        ? `<a href="${esc(safeUrl(r.video_url))}" target="_blank" rel="noopener noreferrer">video link</a>`
+        : "-"}</td>
       <td class="col-action noprint"><button class="btn sm" data-view="${esc(r.id)}" type="button">View</button></td>
     </tr>`).join("");
   $("empty").hidden = list.length > 0;
@@ -368,7 +429,6 @@ function openReport(id) {
     g.items.push(it);
   });
 
-  // the public form can submit anything: only render the signature if it is a PNG data URL
   const sig = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.supervisor_signature || "")
     ? `<img class="sig" alt="Supervisor signature" src="${r.supervisor_signature}">` : "<div>(no valid signature)</div>";
 

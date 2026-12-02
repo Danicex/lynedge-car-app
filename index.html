@@ -146,12 +146,6 @@
       <div class="grid">
         <div><label class="f" for="territory">Territory Name <em>*</em></label><input type="text" id="territory" name="territory_name" required></div>
         <div><label class="f" for="inspDate">Inspection Date <em>*</em></label><input type="date" id="inspDate" name="inspection_date" required></div>
-        <div><label class="f" for="supName">Field Supervisor's Name <em>*</em></label><input type="text" id="supName" name="field_supervisor_name" required></div>
-        <div>
-          <label class="f">Supervisor's Signature <em>*</em></label>
-          <canvas id="sig" class="sigbox"></canvas>
-          <div class="sigtools"><span>Sign with finger or mouse</span><button type="button" class="linkbtn" id="sigClear">Clear</button></div>
-        </div>
         <div><label class="f" for="driver">Vehicle User/Driver <em>*</em></label><input type="text" id="driver" name="vehicle_user_driver" required></div>
         <div><label class="f" for="reg">Vehicle Registration No. <em>*</em></label><input type="text" id="reg" name="vehicle_registration_no" required></div>
         <div><label class="f" for="model">Vehicle Make/Model <em>*</em></label><input type="text" id="model" name="vehicle_make_model" required></div>
@@ -196,13 +190,15 @@
         </div>
       </div>
 
+      <div class="block">
+        <label class="f" for="overall">Supervisor's Final Comments</label>
+        <textarea id="overall" name="overall_remarks" placeholder="Any final comments about this vehicle"></textarea>
+      </div>
+
       <div class="grid block">
+        <div><label class="f" for="supName">Field Supervisor's Name <em>*</em></label><input type="text" id="supName" name="field_supervisor_name"></div>
         <div>
-          <label class="f" for="overall">Supervisor's Final Comments</label>
-          <textarea id="overall" name="overall_remarks" placeholder="Any final comments about this vehicle"></textarea>
-        </div>
-        <div>
-          <label class="f">Supervisor's Signature <em>*</em></label>
+          <label class="f">Field Supervisor's Signature <em>*</em></label>
           <canvas id="sigFinal" class="sigbox"></canvas>
           <div class="sigtools"><span>Sign with finger or mouse</span><button type="button" class="linkbtn" id="sigFinalClear">Clear</button></div>
         </div>
@@ -211,9 +207,9 @@
       <div class="block">
         <label class="f" for="videoFile">Vehicle Inspection Video <em>*</em></label>
         <div class="upload" id="uploadBox">
-          <input type="file" id="videoFile" accept="video/mp4">
+          <input type="file" id="videoFile" accept="video/mp4,video/quicktime,.mp4,.mov">
           <div class="bar" id="uploadBarWrap"><div id="uploadBar"></div></div>
-          <div class="upload-status" id="uploadStatus">No video uploaded yet (MP4 only).</div>
+          <div class="upload-status" id="uploadStatus">No video uploaded yet (MP4 or MOV).</div>
           <button type="button" class="linkbtn" id="videoRemove" style="display:none">Remove video</button>
         </div>
         <input type="hidden" id="videoUrl" name="video_url">
@@ -240,12 +236,17 @@
 
 <script>
 /* ============ CONFIG ============ */
-// const API_URL = "http://127.0.0.1:8000/api/vehicle-inspections/";
-const API_URL = "https://lynedge-car-record.onrender.com/api/vehicle-inspections/";
-const BASE_URL = "https://lynedge-car-record.onrender.com";
-// const BASE_URL = "http://127.0.0.1:8000";
+const API_URL = "http://127.0.0.1:8000/api/vehicle-inspections/";
+// const API_URL = "https://lynedge-car-record.onrender.com/api/vehicle-inspections/";
+// const BASE_URL = "https://lynedge-car-record.onrender.com";
+const BASE_URL = "http://127.0.0.1:8000";
 const API_HEADERS = { "Content-Type": "application/json" };
 const TOTAL_PAGES = 5;
+
+// Each admin shares their own link, e.g.  https://your-server/form.html?admin=1
+// Every submission from that link is assigned to that admin.
+const ADMIN_ID = 1
+const ADMIN_ID_OK = Number.isInteger(ADMIN_ID) && ADMIN_ID >= 1;
 
 /* ============ CHECKLIST DATA ============ */
 const SECTIONS = {
@@ -356,10 +357,9 @@ function makePad(canvasId, clearId) {
   document.getElementById(clearId).onclick = clear;
   return { canvas, size, clear, isSigned: () => signed, data: () => canvas.toDataURL("image/png") };
 }
-const padSup = makePad("sig", "sigClear");
 const padDriver = makePad("sigDriver", "sigDriverClear");
 const padFinal = makePad("sigFinal", "sigFinalClear");
-const pads = [padSup, padDriver, padFinal];
+const pads = [padDriver, padFinal];
 
 /* ============ PAGINATION ============ */
 let current = 1;
@@ -407,7 +407,7 @@ function resetVideo() {
   uploadBarWrap.style.display = "none"; uploadBar.style.width = "0";
   videoRemove.style.display = "none"; videoFile.style.display = "";
   uploadBox.classList.remove("err");
-  setUploadStatus("No video uploaded yet (MP4 only).");
+  setUploadStatus("No video uploaded yet (MP4 or MOV).");
 }
 videoRemove.onclick = resetVideo;
 
@@ -415,9 +415,13 @@ videoFile.addEventListener("change", () => {
   const file = videoFile.files[0];
   videoUrl.value = "";
   if (!file) return;
-  if (file.type !== "video/mp4") {
+  // iPhones record .mov (video/quicktime); some browsers report it with no type, so also check the extension
+  const name = file.name.toLowerCase();
+  const isMp4 = file.type === "video/mp4" || (!file.type && name.endsWith(".mp4"));
+  const isMov = file.type === "video/quicktime" || (!file.type && name.endsWith(".mov"));
+  if (!isMp4 && !isMov) {
     videoFile.value = "";
-    setUploadStatus("Only MP4 videos are allowed.", "bad");
+    setUploadStatus("Only MP4 or MOV (iPhone) videos are allowed.", "bad");
     return;
   }
   uploadBox.classList.remove("err");
@@ -447,7 +451,7 @@ videoFile.addEventListener("change", () => {
     } else {
       videoFile.value = "";
       uploadBarWrap.style.display = "none";
-      setUploadStatus(res.detail || "Upload failed. Please try again.", "bad");
+      setUploadStatus(res.message || res.detail || "Upload failed. Please try again.", "bad");
     }
   };
   xhr.onerror = () => {
@@ -468,8 +472,6 @@ function validatePage(n) {
       inp.style.borderColor = bad ? "var(--red)" : "";
       if (bad) { firstBad = firstBad || inp; problems.push(inp.name); }
     });
-    padSup.canvas.style.borderColor = padSup.isSigned() ? "" : "var(--red)";
-    if (!padSup.isSigned()) { firstBad = firstBad || padSup.canvas; problems.push("signature"); }
   }
   if (n <= 4) page.querySelectorAll(".row[data-id]").forEach(row => {
     const id = row.dataset.id;
@@ -485,9 +487,12 @@ function validatePage(n) {
     const so = document.getElementById("statusOpts");
     so.classList.toggle("err", !st);
     if (!st) { firstBad = firstBad || so; problems.push("status"); }
-    const ack = document.getElementById("ackName");
-    ack.style.borderColor = ack.value.trim() ? "" : "var(--red)";
-    if (!ack.value.trim()) { firstBad = firstBad || ack; problems.push("ack"); }
+    ["ackName", "supName"].forEach(id => {
+      const inp = document.getElementById(id);
+      const bad = !inp.value.trim();
+      inp.style.borderColor = bad ? "var(--red)" : "";
+      if (bad) { firstBad = firstBad || inp; problems.push(id); }
+    });
     [padDriver, padFinal].forEach(p => {
       p.canvas.style.borderColor = p.isSigned() ? "" : "var(--red)";
       if (!p.isSigned()) { firstBad = firstBad || p.canvas; problems.push("sig"); }
@@ -505,9 +510,9 @@ function validatePage(n) {
   }
   if (problems.length) {
     showMsg(n === 1
-      ? "Please complete all required fields, sign, and mark a status for every item. Items marked 'Needs Attention' need a remark."
+      ? "Please complete all required fields and mark a status for every item. Items marked 'Needs Attention' need a remark."
       : n === 5
-      ? "Please select the overall vehicle status, enter the driver's name, provide both signatures, and upload the inspection video."
+      ? "Please select the overall vehicle status, enter the driver's and the field supervisor's names, provide both signatures, and upload the inspection video."
       : "Please mark a status for every item. Items marked 'Needs Attention' need a remark.", "err");
     firstBad.scrollIntoView({ behavior: "smooth", block: "center" });
     return false;
@@ -595,15 +600,16 @@ function buildSummary() {
 /* ============ SUBMIT VIA FETCH ============ */
 form.addEventListener("submit", async e => {
   e.preventDefault();
+  if (!ADMIN_ID_OK) { showMsg("This form link is invalid. Ask your admin for the correct link.", "err"); return; }
   for (let n = 1; n <= TOTAL_PAGES; n++) { if (!validatePage(n)) { current = n; render(); validatePage(n); return; } }
   if (!document.getElementById("confirm").checked) { showMsg("Please tick the confirmation box before submitting.", "err"); return; }
 
   const items = collectItems();
   const payload = {
+    admin_id: ADMIN_ID,
     territory_name: form.territory_name.value.trim(),
     inspection_date: form.inspection_date.value,
     field_supervisor_name: form.field_supervisor_name.value.trim(),
-    supervisor_signature: padSup.data(),
     vehicle_user_driver: form.vehicle_user_driver.value.trim(),
     vehicle_registration_no: form.vehicle_registration_no.value.trim(),
     vehicle_make_model: form.vehicle_make_model.value.trim(),
@@ -645,6 +651,10 @@ document.getElementById("inspDate").valueAsDate = new Date();
 window.addEventListener("resize", () => pads.forEach(p => p.size()));
 resetDefects([]);
 render();
+if (!ADMIN_ID_OK) {
+  nextBtn.disabled = true;
+  showMsg("This form link is invalid (missing admin). Ask your admin for the correct link, for example form.html?admin=1", "err");
+}
 </script>
 </body>
 </html>
