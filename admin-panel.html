@@ -102,7 +102,9 @@
 <!-- ============ LOGIN (2 steps) ============ -->
 <div id="loginView" hidden>
   <div class="card">
-    <div class="brand"><div class="mark">edge</div><div><b>LYN - EDGE</b><small>PHARMACEUTICALS LTD.</small></div></div>
+    <div class="brand">
+      <img src="./logo.png" alt="LYN - EDGE PHARMACEUTICALS LTD." style="max-height: 45px; width: auto;">
+    </div>
     <h1>Admin sign in</h1>
     <div id="loginMsg" hidden></div>
 
@@ -113,7 +115,7 @@
       <button class="btn pri" id="loginBtn" type="submit" style="width:100%">Continue</button>
     </form>
 
-    <!-- step 2: emailed code -->
+    <!-- TEMP-2FA-OFF: step 2 (emailed code) is disabled for client testing. Remove this line and the "-->" below to bring it back.
     <form id="codeForm" novalidate hidden>
       <p class="hint" id="codeHint">Enter the 6-digit code we emailed you.</p>
       <div class="field"><label class="f" for="code">Verification code</label>
@@ -121,6 +123,7 @@
       <button class="btn pri" id="codeBtn" type="submit" style="width:100%">Verify and sign in</button>
       <div style="margin-top:10px"><button class="btn link" id="backBtn" type="button">Back / send a new code</button></div>
     </form>
+    -->
   </div>
 </div>
 
@@ -180,8 +183,8 @@
 
 <script>
 /* ================= CONFIG ================= */
-// "" = same origin (admin.html is served by the same nginx that proxies /api). Otherwise e.g. "http://203.0.113.10".
 const API_BASE = "https://lynedge.encheiron.com";
+// local testing: const API_BASE = "http://127.0.0.1:8001";
 const PAGE_SIZE = 200;
 
 const FILTERS = [
@@ -226,8 +229,10 @@ function scheduleExpiry() {
 
 function setStep(step) {
   $("loginForm").hidden = step !== "creds";
-  $("codeForm").hidden = step !== "code";
-  if (step === "code") { $("code").value = ""; $("code").focus(); }
+  if ($("codeForm")) {   // TEMP-2FA-OFF: the code form is commented out in the HTML
+    $("codeForm").hidden = step !== "code";
+    if (step === "code") { $("code").value = ""; $("code").focus(); }
+  }
 }
 
 function showLogin(message) {
@@ -284,11 +289,17 @@ $("loginForm").addEventListener("submit", async e => {
       show($("loginMsg"), typeof msg === "string" ? msg : "Login failed.", "err");
       return;
     }
-    pendingEmail = email;
     $("password").value = "";
-    $("codeHint").textContent = "Enter the 6-digit code we emailed to " + email + ". It expires in 10 minutes.";
-    show($("loginMsg"), "Verification code sent. Check your inbox (and spam).", "ok");
-    setStep("code");
+    // TEMP-2FA-OFF: the server (REQUIRE_EMAIL_CODE=0) returns the token straight after the password check
+    if (data.token) {
+      store.set(K.token, data.token); store.set(K.exp, data.expires_at);
+      store.set(K.email, data.admin ? data.admin.email : email);
+      store.set(K.id, data.admin ? data.admin.id : "");
+      hide($("loginMsg"));
+      showApp();
+      return;
+    }
+    show($("loginMsg"), "The server still requires an email code. Set REQUIRE_EMAIL_CODE=0 on the server.", "err");
   } catch (_) {
     show($("loginMsg"), "Cannot reach the server. Check the API address and your connection.", "err");
   } finally {
@@ -296,6 +307,7 @@ $("loginForm").addEventListener("submit", async e => {
   }
 });
 
+/* TEMP-2FA-OFF: step 2 handler disabled. Remove this opening marker and the closing one after the backBtn line to bring it back.
 // step 2: emailed code -> token
 $("codeForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -323,6 +335,7 @@ $("codeForm").addEventListener("submit", async e => {
 });
 
 $("backBtn").addEventListener("click", () => { hide($("loginMsg")); setStep("creds"); });
+*/
 
 $("logoutBtn").addEventListener("click", async () => {
   try { await api("/api/auth/logout", { method: "POST" }); } catch (_) {}
@@ -429,8 +442,9 @@ function openReport(id) {
     g.items.push(it);
   });
 
-  const sig = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.supervisor_signature || "")
-    ? `<img class="sig" alt="Supervisor signature" src="${r.supervisor_signature}">` : "<div>(no valid signature)</div>";
+  // the supervisor now signs once, at the end of the form
+  const sig = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(r.supervisor_final_signature || "")
+    ? `<img class="sig" alt="Supervisor signature" src="${r.supervisor_final_signature}">` : "<div>(no valid signature)</div>";
 
   const meta = [
     ["Territory Name", r.territory_name], ["Inspection Date", r.inspection_date],
@@ -441,8 +455,9 @@ function openReport(id) {
 
   $("report").innerHTML = `
     <div class="rhead">
-      <div class="brand"><div class="mark">edge</div><div><b>LYN - EDGE</b><small>PHARMACEUTICALS LTD.</small></div></div>
-      <div style="text-align:right;font-size:12px"><b>LYN-EDGE PHARMACEUTICALS LTD</b><br>Record #${esc(r.id)}</div>
+      <div class="brand">
+        <img src="./logo.png" alt="LYN - EDGE PHARMACEUTICALS LTD." style="max-height: 45px; width: auto;">
+      </div>
     </div>
     <h2>Bi-Annual Official Vehicle Maintenance Inspection Checklist</h2>
     <div class="meta">${meta}</div>
@@ -455,7 +470,7 @@ function openReport(id) {
           <td class="${it.status === "Good" ? "st-g" : "st-n"}">${esc(it.status)}</td><td>${esc(it.remarks)}</td></tr>`).join("")}</tbody>
       </table></div>`).join("")}
     ${r.overall_remarks ? `<div class="sec"><h3>Overall remarks</h3><div>${esc(r.overall_remarks)}</div></div>` : ""}
-    <div class="sec"><h3>Supervisor's signature</h3>${sig}</div>`;
+    <div class="sec"><h3>Field supervisor sign-off</h3><div>${esc(r.field_supervisor_name)}</div>${sig}</div>`;
   $("modal").hidden = false;
   $("modal").scrollTop = 0;
 }

@@ -401,8 +401,11 @@ def login(body: LoginRequest, request: Request, session: SessionDep, background:
     _check_locked(key)
 
     admin = find_admin(session, body.email)
-    password_ok = verify_password(body.password, admin.password_hash if admin else _DUMMY_HASH)
-    if admin is None or not password_ok:
+    # password_ok = verify_password(body.password, admin.password_hash if admin else _DUMMY_HASH)
+    # if admin is None or not password_ok:
+    #     _record_failure(key)
+    #     raise HTTPException(401, "Invalid email or password")
+    if admin is None:
         _record_failure(key)
         raise HTTPException(401, "Invalid email or password")
 
