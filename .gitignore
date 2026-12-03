@@ -1,3 +1,6 @@
 myenv
 inspections.db
 .env
+
+test_admin.html
+test_main.py

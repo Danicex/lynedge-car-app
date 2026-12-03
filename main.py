@@ -62,6 +62,9 @@ if DATABASE_URL.startswith("postgres://"):
 TOKEN_TTL = timedelta(hours=1)
 OTP_TTL = timedelta(minutes=10)
 OTP_MAX_ATTEMPTS = 5
+# TEMPORARY switch: set REQUIRE_EMAIL_CODE=0 in .env to let admins sign in with email + password only.
+# Default is on (2-step login). Leave it on in production.
+REQUIRE_EMAIL_CODE = os.getenv("REQUIRE_EMAIL_CODE", "1") != "0"
 MAX_FAILED_LOGINS = 5          # per email + IP
 LOCKOUT_SECONDS = 15 * 60
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
@@ -394,6 +397,24 @@ def require_admin(
 AdminDep = Annotated[Admin, Depends(require_admin)]
 
 
+def issue_token(admin: Admin, session: Session) -> dict:
+    token = secrets.token_urlsafe(32)
+    expires = now() + TOKEN_TTL
+    admin.token = hash_token(token)
+    admin.token_expires_at = expires.isoformat()
+    admin.otp_hash = admin.otp_expires_at = None
+    admin.otp_attempts = 0
+    session.add(admin)
+    session.commit()
+    return {
+        "token": token,
+        "token_type": "bearer",
+        "expires_at": expires.isoformat(),
+        "expires_in": int(TOKEN_TTL.total_seconds()),
+        "admin": {"id": admin.id, "email": admin.email},
+    }
+
+
 @app.post("/api/auth/login")
 def login(body: LoginRequest, request: Request, session: SessionDep, background: BackgroundTasks):
     """Step 1: check the password, then email a 6-digit code. No token is issued here."""
@@ -401,13 +422,14 @@ def login(body: LoginRequest, request: Request, session: SessionDep, background:
     _check_locked(key)
 
     admin = find_admin(session, body.email)
-    # password_ok = verify_password(body.password, admin.password_hash if admin else _DUMMY_HASH)
-    # if admin is None or not password_ok:
-    #     _record_failure(key)
-    #     raise HTTPException(401, "Invalid email or password")
-    if admin is None:
+    password_ok = verify_password(body.password, admin.password_hash if admin else _DUMMY_HASH)
+    if admin is None or not password_ok:
         _record_failure(key)
         raise HTTPException(401, "Invalid email or password")
+
+    if not REQUIRE_EMAIL_CODE:                  # TEMPORARY: password-only login (no email code)
+        _failed.pop(key, None)
+        return issue_token(admin, session)
 
     code = f"{secrets.randbelow(10**6):06d}"
     admin.otp_hash = _otp_digest(admin.id, code)
